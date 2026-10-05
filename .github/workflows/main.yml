@@ -1,44 +1,62 @@
 name: Build Content with Remote Builder
 
 on:
-    workflow_dispatch:
-        inputs:
-            configuration:
-                description: "Build configuration"
-                required: false
-                default: "Release"
-                type: choice
-                options:
-                    - Debug
-                    - Release
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: 'Build configuration'
+        required: false
+        default: 'Release'
+        type: choice
+        options:
+          - Debug
+          - Release
+      builder-repo:
+        description: 'Repository holding the Content Builder project, as owner/repo.'
+        required: false
+        default: 'MonoGame/MonoGame-CBPlatform-BuilderTest'
+        type: string
+      builder-path:
+        description: 'Folder inside the builder repository that holds the Content Builder project.'
+        required: false
+        default: 'Content'
+        type: string
 
 env:
-    DotnetVersion: 9.0.307
-    Configuration: ${{ github.event.inputs.configuration || 'Release' }}
+  DotnetVersion: 10.0.401
+  Configuration: ${{ inputs.configuration || 'Release' }}
 
 jobs:
-  build-assets:
+  build-content:
+    name: Content ${{ matrix.platform }}
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [DesktopGL, DesktopVK, WindowsDX12, Android, iOS]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Generate global.json
+        shell: bash
         run: |
           echo '{ "sdk": { "version": "${{ env.DotnetVersion }}" } }' > global.json
 
-      - name: Setup .NET Core SDK
-        uses: actions/setup-dotnet@v5
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '${{ env.DotnetVersion }}'
-          global-json-file: "./global.json"
+          dotnet-version: ${{ env.DotnetVersion }}
+          global-json-file: ./global.json
 
-      - name: Build Content (DesktopGL)
+      # The assets are at the root of this repository. The builder writes a Content folder inside the output folder.
+      - name: Build content
         id: build_content
         uses: MonoGame/monogame-actions/build-content@v1
         with:
-          assets-path: ''
-          content-builder-repo: 'MonoGame/MonoGame-CBPlatform-BuilderTest'
-          content-builder-path: 'Content'
-          monogame-platform: 'DesktopGL'
-          output-folder: './CBPlatformTest.DesktopGL/bin/${{ env.Configuration }}/net9.0/win-x64/Content'
+          content-builder-repo: ${{ inputs.builder-repo }}
+          content-builder-path: ${{ inputs.builder-path }}
+          assets-path: ./
+          monogame-platform: ${{ matrix.platform }}
+          output-folder: ./Output/${{ matrix.platform }}
+          configuration: ${{ env.Configuration }}
           upload-output: 'true'
